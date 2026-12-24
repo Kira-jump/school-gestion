@@ -10,9 +10,9 @@ import { accountingSummary, computeStudentBalance, feesForLevel, nextReceiptNo }
 import { detectConflicts, overlaps, toMinutes } from '../src/lib/schedule.js'
 import { attendanceStats, gradeDistribution, toCsv } from '../src/lib/stats.js'
 import {
-  addPayment, addScheduleEntry, createFeeType, deletePayment, deleteScheduleEntry,
+  addPayment, addScheduleEntry, createFeeType, createSubject, deletePayment, deleteScheduleEntry,
   getAttendanceByClass, getClassSubjects, getFeeTypes, getGrades, getPayments,
-  getScheduleEntries, getStudents,
+  getScheduleEntries, getStudents, removeClassSubject, setClassSubject,
 } from '../src/lib/db.js'
 
 const mem = new Map()
@@ -109,5 +109,12 @@ await deletePayment(payId)
 const seId = (await addScheduleEntry({ class_id: '6e-a', day: 'vendredi', start: '10:00', end: '11:00', subject_id: 'sciences' })).id
 assert.ok((await getScheduleEntries({ classId: '6e-a' })).some(e => e.id === seId))
 await deleteScheduleEntry(seId)
+
+// Ajout d'une matière à une classe (classe → nom/code/coef)
+const newSubject = await createSubject({ name: 'Informatique', code: 'INFO', default_coefficient: 3 })
+await setClassSubject('6e-a', newSubject.id, 3)
+assert.equal((await getClassSubjects('6e-a')).find(l => l.subject_id === newSubject.id)?.coefficient, 3)
+await removeClassSubject('6e-a', newSubject.id)
+assert.equal((await getClassSubjects('6e-a')).some(l => l.subject_id === newSubject.id), false)
 
 console.log('OK — tous les tests du socle, de db.js et des modules V2 passent')

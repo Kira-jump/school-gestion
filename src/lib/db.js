@@ -76,9 +76,8 @@ export const getSubjects = async () => {
   return snap.docs.map(d => ({ id: d.id, ...d.data() }))
 }
 
-export const createSubject = async (data) => {
-  await addDoc(collection(db, 'subjects'), { ...data, created_at: serverTimestamp() })
-}
+export const createSubject = async (data) =>
+  addDoc(collection(db, 'subjects'), { ...data, created_at: serverTimestamp() })
 
 export const updateSubject = async (id, data) => {
   await updateDoc(doc(db, 'subjects', id), data)
