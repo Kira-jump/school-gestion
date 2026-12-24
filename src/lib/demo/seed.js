@@ -88,6 +88,11 @@ export function ensureSeed() {
     teacher_id: 'demo-prof', term: 'semestre_1', month: day(0).slice(0, 7),
     date: day(-3), value: 12, coefficient: 4, created_at: now,
   })
+  put('grades', 'g-3', {
+    student_id: 'demo-eleve', class_id: '6e-a', subject_id: 'maths',
+    teacher_id: 'demo-prof', term: 'semestre_1', evaluation: 'composition',
+    date: day(-1), value: 14, coefficient: 4, created_at: now,
+  })
   put('attendance', `demo-eleve_${day(-1)}`, {
     student_id: 'demo-eleve', class_id: '6e-a', date: day(-1), status: 'present',
     recorded_by: 'demo-prof', updated_at: now,

@@ -9,12 +9,10 @@ import { termsForLevel } from '../lib/terms'
 import { getStudents, getSubjects, getTeacherByProfileId, getClassAssignments, getSheetGrades, saveGradeSheet, getClassSubjects } from '../lib/db'
 import { buildCoefMap } from '../lib/averages'
 import { classSubjectColumns } from '../lib/classSubjects'
+import { cellKey, formatCellValue, indexSheetGrades } from '../lib/gradeSheet'
 import PageHeader from '../components/ui/PageHeader'
 import Spinner from '../components/ui/Spinner'
 import EmptyState from '../components/ui/EmptyState'
-
-const currentMonth = () => new Date().toISOString().slice(0, 7)
-const cellKey = (studentId, subjectId) => `${studentId}|${subjectId}`
 
 // Lit une case : vide, invalide (hors 0-20) ou valeur
 const parseValue = (raw) => {
@@ -38,7 +36,6 @@ export default function GradeSheet() {
 
   const classes = useMyClasses()
   const [classId, setClassId] = useState('')
-  const [month, setMonth] = useState(currentMonth())
   const [term, setTerm] = useState('')
   const [values, setValues] = useState({})   // cases modifiées : "élève|matière" -> texte saisi
   const [saving, setSaving] = useState(false)
@@ -110,29 +107,26 @@ export default function GradeSheet() {
   // Personnel : toute la classe. Le prof attend d'avoir ses matières avant de lancer la lecture.
   const subjectIds = teacher ? columns.map(c => c.id) : null
   const existing = useQuery({
-    queryKey: ['sheet-grades', classId, month, subjectIds],
-    enabled: !!classId && !!month && (!teacher || (!!myTeacher.data?.id && assignments.isSuccess && subjects.isSuccess)),
-    queryFn: () => getSheetGrades(classId, month, subjectIds),
+    queryKey: ['sheet-grades', classId, term, subjectIds],
+    enabled: !!classId && !!term && (!teacher || (!!myTeacher.data?.id && assignments.isSuccess && subjects.isSuccess)),
+    queryFn: () => getSheetGrades(classId, term, subjectIds),
   })
 
-  const existingMap = useMemo(() => {
-    const m = {}
-    for (const g of existing.data ?? []) m[cellKey(g.student_id, g.subject_id)] = g
-    return m
-  }, [existing.data])
+  const existingMap = useMemo(() => indexSheetGrades(existing.data), [existing.data])
 
   const getCell = (sid, subId) => {
     const k = cellKey(sid, subId)
     if (k in values) return values[k]
-    const g = existingMap[k]
-    return g ? String(g.value) : ''
+    return formatCellValue(existingMap.get(k)?.value)
   }
 
   // Cases réellement modifiées par rapport à ce qui est déjà enregistré
   const changedKeys = Object.keys(values).filter(k => {
-    const cur = String(values[k]).trim()
-    const g = existingMap[k]
-    return g ? cur !== String(g.value) : cur !== ''
+    const p = parseValue(values[k])
+    const baseline = existingMap.get(k)?.value
+    if (p.empty) return baseline !== null && baseline !== undefined
+    if (p.invalid) return false
+    return baseline === null || baseline === undefined || Math.round(p.value * 100) !== Math.round(baseline * 100)
   })
   const changedSet = new Set(changedKeys)
 
@@ -174,8 +168,10 @@ export default function GradeSheet() {
         toast.error(`Note invalide : ${student?.first_name ?? ''} ${student?.last_name ?? ''} en ${subject?.name ?? ''} (entre 0 et 20)`)
         return
       }
-      const id = existingMap[k]?.id ?? `${sid}_${subId}_${month}`
-      if (p.empty) { if (existingMap[k]) deletes.push(id); continue }
+      const cell = existingMap.get(k)
+      const id = cell?.sheet?.id ?? `${sid}_${subId}_${term}_sheet`
+      // Effacer une case de la fiche ne supprime pas les évaluations saisies par les profs.
+      if (p.empty) { if (cell?.sheet) deletes.push(cell.sheet.id); continue }
       sets.push({
         id,
         data: {
@@ -189,7 +185,7 @@ export default function GradeSheet() {
           value: p.value,
           coefficient: coefOf(subject),
           evaluation: 'mensuelle',
-          month,
+          source: 'sheet',
           term,
           date: new Date().toISOString().slice(0, 10),
           comment: null,
@@ -218,7 +214,7 @@ export default function GradeSheet() {
     <div>
       <PageHeader
         title="Fiche de notes"
-        description="Une classe, un mois : toutes les matières sur une seule fiche"
+        description="Une classe, une période : toutes les matières et les notes saisies par les professeurs sur une seule fiche"
         actions={
           <button onClick={save} disabled={saving || changedKeys.length === 0} className="btn-primary">
             <Save size={16} /> {saving ? 'Enregistrement…' : changedKeys.length ? `Enregistrer (${changedKeys.length})` : 'Enregistrer'}
@@ -226,16 +222,14 @@ export default function GradeSheet() {
         }
       />
 
-      <div className="card p-4 mb-4 grid grid-cols-1 sm:grid-cols-3 gap-3">
+      <div className="card p-4 mb-4 grid grid-cols-1 sm:grid-cols-2 gap-3">
         <div><label className="label">Classe</label>
           <select className="input" value={classId} onChange={e => guard(() => setClassId(e.target.value))}>
             {classes.data?.length ? null : <option value="">—</option>}
             {classes.data?.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
           </select></div>
-        <div><label className="label">Mois</label>
-          <input type="month" className="input" value={month} onChange={e => e.target.value && guard(() => setMonth(e.target.value))} /></div>
         <div><label className="label">{periodLabel}</label>
-          <select className="input" value={term} onChange={e => setTerm(e.target.value)}>
+          <select className="input" value={term} onChange={e => guard(() => setTerm(e.target.value))}>
             {termOptions.map(t => <option key={t.value} value={t.value}>{t.label}</option>)}
           </select></div>
       </div>
@@ -276,11 +270,17 @@ export default function GradeSheet() {
                         <p className="text-[11px] text-slate-500">{s.matricule}</p>
                       </td>
                       {columns.map((c, ci) => {
+                        const k = cellKey(s.id, c.id)
                         const raw = getCell(s.id, c.id)
                         const p = parseValue(raw)
-                        const changed = changedSet.has(cellKey(s.id, c.id))
+                        const changed = changedSet.has(k)
+                        const cell = existingMap.get(k)
+                        const fromProfNotes = !cell?.sheet && (cell?.others.length ?? 0) > 0
+                        const title = cell?.sheet ? 'Note saisie sur la fiche'
+                          : fromProfNotes ? `Moyenne de ${cell.others.length} note${cell.others.length > 1 ? 's' : ''} saisie${cell.others.length > 1 ? 's' : ''} par les professeurs`
+                            : ''
                         return (
-                          <td key={c.id} className="border-b border-r border-slate-100 p-0">
+                          <td key={c.id} className={`border-b border-r border-slate-100 p-0 ${fromProfNotes ? 'bg-brand-50/40' : ''}`} title={title}>
                             <input
                               data-cell={`${r}-${ci}`}
                               type="text"
@@ -288,7 +288,7 @@ export default function GradeSheet() {
                               enterKeyHint="next"
                               className={`w-full h-11 text-center outline-none focus:ring-2 focus:ring-inset focus:ring-brand-500 focus:bg-brand-50 ${p.invalid ? 'bg-red-50 text-red-700' : changed ? 'bg-amber-50' : 'bg-transparent'}`}
                               value={raw}
-                              onChange={e => { const val = e.target.value; setValues(v => ({ ...v, [cellKey(s.id, c.id)]: val })) }}
+                              onChange={e => { const val = e.target.value; setValues(v => ({ ...v, [k]: val })) }}
                               onKeyDown={e => onCellKey(e, r, ci)}
                               onFocus={e => e.target.select()}
                             />
@@ -319,7 +319,7 @@ export default function GradeSheet() {
             </table>
           </div>
           <p className="text-xs text-slate-400 mt-3">
-            Une case vide = pas de note. Entrée ou flèche bas pour passer à l'élève suivant. Les moyennes affichées sont indicatives.
+            Les cases claires affichent la moyenne des évaluations saisies par les profs pour cette période ; les modifier crée une note de fiche qui les remplace. Entrée ou flèche bas pour passer à l'élève suivant.
           </p>
         </>
       )}

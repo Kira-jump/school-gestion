@@ -7,6 +7,7 @@ import { canAccess } from '../src/lib/access.js'
 import { termsForLevel } from '../src/lib/terms.js'
 import { createUserAccount, matriculeToEmail } from '../src/lib/accounts.js'
 import { classSubjectColumns, subjectOptionLabel } from '../src/lib/classSubjects.js'
+import { cellKey, formatCellValue, indexSheetGrades } from '../src/lib/gradeSheet.js'
 import { buildClassReport, formatAverage, mention } from '../src/lib/reportCards.js'
 import { accountingSummary, computeStudentBalance, feesForLevel, nextReceiptNo } from '../src/lib/accounting.js'
 import { detectConflicts, overlaps, toMinutes } from '../src/lib/schedule.js'
@@ -14,7 +15,7 @@ import { attendanceStats, gradeDistribution, toCsv } from '../src/lib/stats.js'
 import {
   addPayment, addScheduleEntry, createFeeType, createSubject, deletePayment, deleteScheduleEntry,
   getAttendanceByClass, getClassSubjects, getFeeTypes, getGrades, getPayments,
-  getScheduleEntries, getStudents, removeClassSubject, setClassSubject,
+  getScheduleEntries, getSheetGrades, getStudents, removeClassSubject, setClassSubject, saveGradeSheet,
 } from '../src/lib/db.js'
 
 const mem = new Map()
@@ -100,7 +101,7 @@ assert.equal(toCsv([{ a: 'x;y' }], [{ label: 'A', key: 'a' }]), 'A\r\n"x;y"')
 
 // Couche db.js réelle contre le backend démo (alias Firebase dans package.json)
 assert.equal((await getStudents('6e-a')).length, 3)
-assert.equal((await getGrades({ classFilter: '6e-a', termFilter: 'semestre_1' })).length, 2)
+assert.equal((await getGrades({ classFilter: '6e-a', termFilter: 'semestre_1' })).length, 3)
 assert.equal((await getClassSubjects('6e-a')).length, 4)
 assert.equal((await getAttendanceByClass('6e-a')).length, 1)
 await createFeeType({ name: 'Uniforme', amount: 8000, level: 'college', active: true })
@@ -141,5 +142,25 @@ const cols = classSubjectColumns(
 assert.deepEqual(cols.map(c => c.id), ['francais', 'maths'])
 assert.equal(subjectOptionLabel(cols[1]), 'Mathématiques (MATH) · coef 4')
 assert.equal(classSubjectColumns([], [], ['maths']).length, 0)
+
+// Notes des profs visibles sur la fiche par période (trimestre / semestre)
+const cells = indexSheetGrades([
+  { student_id: 'a', subject_id: 'maths', value: 15, coefficient: 4, evaluation: 'devoir' },
+  { student_id: 'a', subject_id: 'maths', value: 12, coefficient: 2, evaluation: 'composition' },
+  { student_id: 'a', subject_id: 'francais', value: 10, coefficient: 1, source: 'sheet' },
+])
+assert.equal(cells.get(cellKey('a', 'maths')).others.length, 2)
+assert.equal(formatCellValue(cells.get(cellKey('a', 'maths')).value), '14')
+assert.equal(formatCellValue(cells.get(cellKey('a', 'francais')).value), '10')
+assert.equal(formatCellValue(cells.get(cellKey('b', 'maths'))?.value), '')
+const sheetTermGrades = await getSheetGrades('6e-a', 'semestre_1', ['maths'])
+assert.ok(sheetTermGrades.some(g => g.evaluation === 'composition'))
+const sheetId = 'demo-eleve_francais_semestre_1_sheet'
+await saveGradeSheet({ sets: [{ id: sheetId, data: {
+  student_id: 'demo-eleve', subject_id: 'francais', class_id: '6e-a', term: 'semestre_1',
+  value: 16, coefficient: 4, source: 'sheet', evaluation: 'mensuelle',
+} }], deletes: [] })
+assert.equal((await getSheetGrades('6e-a', 'semestre_1', ['francais'])).find(g => g.id === sheetId)?.value, 16)
+await saveGradeSheet({ sets: [], deletes: [sheetId] })
 
 console.log('OK — tous les tests du socle, de db.js et des modules V2 passent')

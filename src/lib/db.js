@@ -278,23 +278,23 @@ export const addGradesBulk = async (list) => {
   await batch.commit()
 }
 
-// Fiche de notes : matières affectées à une classe, notes d'un mois, enregistrement groupé
+// Fiche de notes : matières de la classe, notes d'une période (trimestre / semestre), enregistrement groupé
 export const getClassAssignments = async (classId) => {
   const snap = await getDocs(query(collection(db, 'teaching_assignments'), where('class_id', '==', classId)))
   return snap.docs.map(d => ({ id: d.id, ...d.data() }))
 }
 
-// Sans subjectIds (personnel pédagogique) : une requête classe + mois.
-// Avec subjectIds (prof) : une requête par matière (classe + mois + matière), pour que les règles
+// Sans subjectIds (personnel pédagogique) : une requête classe + période.
+// Avec subjectIds (prof) : une requête par matière (classe + période + matière), pour que les règles
 // Firestore puissent vérifier chaque couple classe+matière affecté.
-export const getSheetGrades = async (classId, month, subjectIds = null) => {
+export const getSheetGrades = async (classId, term, subjectIds = null) => {
   const col = collection(db, 'grades')
   const toList = (snap) => snap.docs.map(d => ({ id: d.id, ...d.data() }))
   if (!subjectIds) {
-    return toList(await getDocs(query(col, where('class_id', '==', classId), where('month', '==', month))))
+    return toList(await getDocs(query(col, where('class_id', '==', classId), where('term', '==', term))))
   }
   const snaps = await Promise.all(subjectIds.map(sid => getDocs(query(
-    col, where('class_id', '==', classId), where('month', '==', month), where('subject_id', '==', sid)
+    col, where('class_id', '==', classId), where('term', '==', term), where('subject_id', '==', sid)
   ))))
   return snaps.flatMap(toList)
 }

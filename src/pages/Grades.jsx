@@ -165,6 +165,8 @@ export default function Grades() {
 
   const getSubjectName = (id) => subjects.data?.find(s => s.id === id)?.name ?? '—'
   const getClassName = (id) => classes.data?.find(c => c.id === id)?.name ?? '—'
+  const termOptionsFor = (classId) => termsForLevel(classes.data?.find(c => c.id === classId)?.level)
+  const defaultTermFor = (classId) => termOptionsFor(classId)[0]?.value ?? 'trimestre_1'
 
   // ── Saisie rapide par classe ──
   // S'il n'y a qu'une seule matière possible, elle est choisie automatiquement
@@ -186,18 +188,22 @@ export default function Grades() {
 
   const openBulk = () => {
     setBulkValues({})
-    setBulk(b => ({ ...b, class_id: b.class_id || classFilter || classes.data?.[0]?.id || '', subject_id: '' }))
+    const cid = bulk.class_id || classFilter || classes.data?.[0]?.id || ''
+    setBulk(b => ({ ...b, class_id: cid, subject_id: '', term: defaultTermFor(cid) }))
     setBulkOpen(true)
   }
 
   const openSingle = () => {
     setOpen(true)
-    if (!form.class_id) setForm(f => ({ ...f, class_id: classFilter || classes.data?.[0]?.id || '', subject_id: '', student_id: '' }))
+    if (!form.class_id) {
+      const cid = classFilter || classes.data?.[0]?.id || ''
+      setForm(f => ({ ...f, class_id: cid, subject_id: '', student_id: '', term: defaultTermFor(cid) }))
+    }
   }
 
   const changeBulkClass = (class_id) => {
     setBulkValues({})
-    setBulk(b => ({ ...b, class_id, subject_id: '' }))
+    setBulk(b => ({ ...b, class_id, subject_id: '', term: defaultTermFor(class_id) }))
   }
 
   // Touche Entrée = passer à l'élève suivant
@@ -376,7 +382,7 @@ export default function Grades() {
                   {!isStudent(role) && <th className="table-th">Élève</th>}
                   <th className="table-th">Matière</th>
                   <th className="table-th">Type</th>
-                  <th className="table-th">Trimestre</th>
+                  <th className="table-th">Période</th>
                   <th className="table-th">Note</th>
                   <th className="table-th">Coef</th>
                   {canAdd && <th className="table-th text-right">Actions</th>}
@@ -428,7 +434,7 @@ export default function Grades() {
           <div className="p-3 rounded-lg bg-brand-50 border border-brand-100">
             <label className="label text-brand-900">1. Classe *</label>
             <select className="input" required value={form.class_id}
-              onChange={e => setForm(f => ({ ...f, class_id: e.target.value, subject_id: '', student_id: '' }))}>
+              onChange={e => setForm(f => ({ ...f, class_id: e.target.value, subject_id: '', student_id: '', term: defaultTermFor(e.target.value) }))}>
               <option value="">— Choisir une classe —</option>
               {classes.data?.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
             </select>
@@ -467,9 +473,9 @@ export default function Grades() {
               <select className="input" value={form.evaluation} onChange={e => setForm({ ...form, evaluation: e.target.value })}>
                 {EVAL_TYPES.map(t => <option key={t.value} value={t.value}>{t.label}</option>)}
               </select></div>
-            <div><label className="label">Trimestre</label>
+            <div><label className="label">Période</label>
               <select className="input" value={form.term} onChange={e => setForm({ ...form, term: e.target.value })}>
-                {TERMS.map(t => <option key={t.value} value={t.value}>{t.label}</option>)}
+                {termOptionsFor(form.class_id).map(t => <option key={t.value} value={t.value}>{t.label}</option>)}
               </select></div>
           </div>
           <div><label className="label">Commentaire</label>
@@ -516,9 +522,9 @@ export default function Grades() {
               <select className="input" value={bulk.evaluation} onChange={e => setBulk({ ...bulk, evaluation: e.target.value })}>
                 {EVAL_TYPES.map(t => <option key={t.value} value={t.value}>{t.label}</option>)}
               </select></div>
-            <div><label className="label">Trimestre</label>
+            <div><label className="label">Période</label>
               <select className="input" value={bulk.term} onChange={e => setBulk({ ...bulk, term: e.target.value })}>
-                {TERMS.map(t => <option key={t.value} value={t.value}>{t.label}</option>)}
+                {termOptionsFor(bulk.class_id).map(t => <option key={t.value} value={t.value}>{t.label}</option>)}
               </select></div>
             <div><label className="label">Date</label>
               <input type="date" className="input" value={bulk.date} onChange={e => setBulk({ ...bulk, date: e.target.value })} /></div>
