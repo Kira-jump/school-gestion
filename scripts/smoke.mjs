@@ -5,6 +5,15 @@ import * as au from '../src/lib/demo/auth.js'
 import { weightedAverage, computeAverages } from '../src/lib/averages.js'
 import { canAccess } from '../src/lib/access.js'
 import { termsForLevel } from '../src/lib/terms.js'
+import { buildClassReport, formatAverage, mention } from '../src/lib/reportCards.js'
+import { accountingSummary, computeStudentBalance, feesForLevel, nextReceiptNo } from '../src/lib/accounting.js'
+import { detectConflicts, overlaps, toMinutes } from '../src/lib/schedule.js'
+import { attendanceStats, gradeDistribution, toCsv } from '../src/lib/stats.js'
+import {
+  addPayment, addScheduleEntry, createFeeType, deletePayment, deleteScheduleEntry,
+  getAttendanceByClass, getClassSubjects, getFeeTypes, getGrades, getPayments,
+  getScheduleEntries, getStudents,
+} from '../src/lib/db.js'
 
 const mem = new Map()
 globalThis.localStorage = {
@@ -52,4 +61,53 @@ assert.equal(canAccess('fondateur', 'users'), true)
 assert.equal(canAccess('professeur', 'users'), false)
 assert.deepEqual(termsForLevel('primaire').map(t => t.value), ['trimestre_1', 'trimestre_2', 'trimestre_3'])
 
-console.log('OK — tous les tests du socle passent')
+// Bulletins
+const report = buildClassReport({
+  students: [{ id: 'a' }, { id: 'b' }],
+  grades: [
+    { student_id: 'a', subject_id: 'maths', value: 16, coefficient: 4 },
+    { student_id: 'b', subject_id: 'maths', value: 10, coefficient: 4 },
+  ],
+  subjects: [{ id: 'maths', name: 'Mathématiques' }],
+  classSubjects: [{ subject_id: 'maths', coefficient: 4 }],
+})
+assert.equal(report.ranked[0].student.id, 'a')
+assert.equal(report.ranked[0].general, 16)
+assert.equal(formatAverage(12.5), '12,50')
+assert.equal(mention(16), 'Très bien')
+
+// Comptabilité
+const fees = [{ name: 'Scolarité', amount: 20000, level: null, active: true }, { name: 'Cantine', amount: 5000, level: 'primaire', active: true }]
+assert.equal(feesForLevel('college', fees).length, 1)
+assert.equal(computeStudentBalance('a', 'primaire', fees, [{ student_id: 'a', amount: 10000 }]).balance, 15000)
+assert.equal(accountingSummary([{ id: 'a', class_id: 'c' }], [{ id: 'c', level: 'primaire' }], fees, []).expected, 25000)
+assert.equal(nextReceiptNo([{ receipt_no: 'REC-0007' }]), 'REC-0008')
+
+// Emplois du temps
+assert.equal(toMinutes('09:30'), 570)
+assert.equal(overlaps({ day: 'lundi', start: '08:00', end: '09:00' }, { day: 'lundi', start: '08:30', end: '09:30' }), true)
+assert.equal(detectConflicts(
+  { id: 'new', day: 'lundi', start: '08:00', end: '09:00', class_id: '6e-a', teacher_id: 'p1' },
+  [{ id: 'old', day: 'lundi', start: '08:30', end: '09:30', class_id: '6e-a', teacher_id: 'p2' }]
+).length, 1)
+
+// Statistiques & CSV
+assert.equal(gradeDistribution([{ value: 1 }, { value: 15 }, { value: 19 }])[0].count, 1)
+assert.equal(attendanceStats([{ status: 'present' }, { status: 'absent' }, { status: 'present' }]).rate, 67)
+assert.equal(toCsv([{ a: 'x;y' }], [{ label: 'A', key: 'a' }]), 'A\r\n"x;y"')
+
+// Couche db.js réelle contre le backend démo (alias Firebase dans package.json)
+assert.equal((await getStudents('6e-a')).length, 3)
+assert.equal((await getGrades({ classFilter: '6e-a', termFilter: 'semestre_1' })).length, 2)
+assert.equal((await getClassSubjects('6e-a')).length, 4)
+assert.equal((await getAttendanceByClass('6e-a')).length, 1)
+await createFeeType({ name: 'Uniforme', amount: 8000, level: 'college', active: true })
+assert.ok((await getFeeTypes()).some(f => f.name === 'Uniforme'))
+const payId = (await addPayment({ student_id: 's-002', class_id: '6e-a', amount: 5000, date: '2026-12-24', method: 'Espèces' })).id
+assert.ok((await getPayments({ classId: '6e-a' })).some(p => p.id === payId))
+await deletePayment(payId)
+const seId = (await addScheduleEntry({ class_id: '6e-a', day: 'vendredi', start: '10:00', end: '11:00', subject_id: 'sciences' })).id
+assert.ok((await getScheduleEntries({ classId: '6e-a' })).some(e => e.id === seId))
+await deleteScheduleEntry(seId)
+
+console.log('OK — tous les tests du socle, de db.js et des modules V2 passent')

@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
-import { GraduationCap, Users, School, BookOpen, CalendarCheck, Megaphone, TrendingUp, Table2 } from 'lucide-react'
+import { GraduationCap, Users, School, BookOpen, CalendarCheck, Megaphone, TrendingUp, Table2, FileText, Wallet, BarChart3 } from 'lucide-react'
 import { useAuth } from '../contexts/AuthContext'
 import { isStaff, isStudent, isTeacher, roleLabel, canSeeAnnouncement } from '../lib/roles'
 import { canAccess, canTakeAttendance } from '../lib/access'
@@ -32,6 +32,9 @@ const SHORTCUTS = [
     label: (r) => (isStudent(r) ? 'Mes présences' : canTakeAttendance(r) ? "Faire l'appel" : 'Présences') },
   { to: '/students', page: 'students', icon: GraduationCap, color: 'text-blue-600', label: () => 'Liste des élèves' },
   { to: '/classes', page: 'classes', icon: School, color: 'text-emerald-700', label: (r) => (isTeacher(r) ? 'Mes classes' : 'Classes') },
+  { to: '/bulletins', page: 'bulletins', icon: FileText, color: 'text-indigo-600', label: (r) => (isStudent(r) ? 'Mon bulletin' : 'Bulletins') },
+  { to: '/reports', page: 'reports', icon: BarChart3, color: 'text-cyan-700', label: () => 'Rapports & stats' },
+  { to: '/accounting', page: 'accounting', icon: Wallet, color: 'text-emerald-600', label: () => 'Comptabilité' },
   { to: '/announcements', page: 'announcements', icon: Megaphone, color: 'text-brand-700', label: () => 'Annonces' },
 ]
 

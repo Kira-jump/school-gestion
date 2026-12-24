@@ -361,6 +361,11 @@ export const justifyAbsence = async (studentId, date, reason, justifiedBy) => {
 
 // classId (optionnel) : obligatoire pour un prof, afin que les règles Firestore puissent
 // vérifier que la requête reste dans SES classes.
+export const getAttendanceByClass = async (classId) => {
+  const snap = await getDocs(query(collection(db, 'attendance'), where('class_id', '==', classId), limit(1000)))
+  return snap.docs.map(d => ({ id: d.id, ...d.data() }))
+}
+
 export const getMyAttendance = async (studentId, classId = null) => {
   // Pas d'orderBy côté Firestore (évite un index composite) : le tri se fait ici
   const wheres = [where('student_id', '==', studentId)]
@@ -453,4 +458,61 @@ export const createUserRecord = async (uid, profileData, role, extraData) => {
       created_at: serverTimestamp(),
     })
   }
+}
+
+// ─── COMPTABILITÉ (Fondateur) ────────────────────────────
+export const getFeeTypes = async () => {
+  const snap = await getDocs(query(collection(db, 'fee_types'), orderBy('name')))
+  return snap.docs.map(d => ({ id: d.id, ...d.data() }))
+}
+
+export const createFeeType = async (data) => {
+  await addDoc(collection(db, 'fee_types'), { ...data, created_at: serverTimestamp() })
+}
+
+export const updateFeeType = async (id, data) => {
+  await updateDoc(doc(db, 'fee_types', id), data)
+}
+
+export const deleteFeeType = async (id) => {
+  await deleteDoc(doc(db, 'fee_types', id))
+}
+
+export const getPayments = async ({ studentId, classId } = {}) => {
+  const col = collection(db, 'payments')
+  const wheres = []
+  if (studentId) wheres.push(where('student_id', '==', studentId))
+  if (classId) wheres.push(where('class_id', '==', classId))
+  const snap = await getDocs(wheres.length ? query(col, ...wheres) : query(col, orderBy('date', 'desc'), limit(500)))
+  return snap.docs
+    .map(d => ({ id: d.id, ...d.data() }))
+    .sort((a, b) => String(b.date ?? '').localeCompare(String(a.date ?? '')))
+}
+
+export const addPayment = async (data) =>
+  addDoc(collection(db, 'payments'), { ...data, created_at: serverTimestamp() })
+
+export const deletePayment = async (id) => {
+  await deleteDoc(doc(db, 'payments', id))
+}
+
+// ─── EMPLOIS DU TEMPS ────────────────────────────────────
+export const getScheduleEntries = async ({ classId, teacherId } = {}) => {
+  const col = collection(db, 'schedule_entries')
+  const wheres = []
+  if (classId) wheres.push(where('class_id', '==', classId))
+  if (teacherId) wheres.push(where('teacher_id', '==', teacherId))
+  const snap = await getDocs(wheres.length ? query(col, ...wheres) : col)
+  return snap.docs.map(d => ({ id: d.id, ...d.data() }))
+}
+
+export const addScheduleEntry = async (data) =>
+  addDoc(collection(db, 'schedule_entries'), { ...data, created_at: serverTimestamp() })
+
+export const updateScheduleEntry = async (id, data) => {
+  await updateDoc(doc(db, 'schedule_entries', id), data)
+}
+
+export const deleteScheduleEntry = async (id) => {
+  await deleteDoc(doc(db, 'schedule_entries', id))
 }

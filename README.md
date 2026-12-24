@@ -1,6 +1,35 @@
-# École Manager
+# École Manager — school-gestion
 
-Application de gestion scolaire complète : élèves, enseignants, classes, notes, présences, annonces — avec un système de rôles strict où **seuls le Fondateur et le Directeur Général peuvent créer des comptes**.
+Copie du code de `ecole-manager` **sans la base de données**, avec un **mode démo local** pour développer et tester avant de brancher Firebase.
+
+## Mode démo (par défaut, sans `.env`)
+
+`npm install` puis `npm run dev` → http://localhost:5173
+
+Comptes de démonstration (mot de passe `demo1234`) :
+- `fondateur@ecole.local` (Fondateur : tout, dont comptabilité)
+- `prof@ecole.local` (Professeur : ses classes, notes, appel, emploi du temps)
+- `el-2026-001@ecole-manager.local` (Élève : ses notes, présences, bulletin)
+
+Les données sont stockées dans `localStorage` (`src/lib/demo/`). Dès qu'un fichier `.env` contient `VITE_FIREBASE_API_KEY`, `vite.config.js` retire les alias démo et le vrai SDK Firebase reprend la main sans modifier le code métier.
+
+## Modules ajoutés (V2, testables en mode démo)
+
+- **Bulletins** (`/bulletins`) : moyennes pondérées, rang, mention, impression A4
+- **Comptabilité** (`/accounting`, Fondateur) : barème des frais, paiements, soldes, reçus imprimables
+- **Emplois du temps** (`/schedule`) : grille hebdomadaire par classe/prof, détection de conflits
+- **Rapports & stats** (`/reports`) : distribution des notes, présences, classement, exports CSV
+
+## Tests rapides
+
+```bash
+npm run smoke   # tests du socle local, de db.js et des calculs métier (~35 ms)
+npm run build   # vérification de compilation
+```
+
+---
+
+> La documentation ci-dessous décrit l'installation Supabase d'origine du projet `ecole-manager` (conservée pour référence historique).
 
 Stack : **React + Vite + TailwindCSS + Supabase** (Auth + Postgres + RLS + Edge Functions).
 

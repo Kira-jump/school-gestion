@@ -15,6 +15,10 @@ export const ACCESS = {
   teachers: PEDAGOGY,
   grades: [...PEDAGOGY, 'professeur', 'eleve'],
   attendance: [...PEDAGOGY, 'surveillant_general', 'professeur', 'eleve'],
+  bulletins: [...PEDAGOGY, 'eleve'],
+  accounting: ['fondateur'],
+  schedule: EVERYONE,
+  reports: [...PEDAGOGY, 'surveillant_general'],
   announcements: EVERYONE,
   settings: EVERYONE,
 }

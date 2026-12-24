@@ -2,7 +2,7 @@ import { NavLink } from 'react-router-dom'
 import {
   LayoutDashboard, Users, GraduationCap, UserCog, BookOpen,
   ClipboardList, CalendarCheck, Megaphone, Settings as SettingsIcon,
-  School, X, BookMarked,
+  School, X, BookMarked, FileText, Wallet, CalendarDays, BarChart3,
 } from 'lucide-react'
 import { useAuth } from '../contexts/AuthContext'
 import { canAccess } from '../lib/access'
@@ -16,6 +16,10 @@ const NAV = [
   { to: '/teachers', label: 'Enseignants', icon: Users, page: 'teachers' },
   { to: '/grades', label: 'Notes', icon: BookOpen, page: 'grades' },
   { to: '/attendance', label: 'Présences', icon: CalendarCheck, page: 'attendance' },
+  { to: '/bulletins', label: 'Bulletins', icon: FileText, page: 'bulletins' },
+  { to: '/accounting', label: 'Comptabilité', icon: Wallet, page: 'accounting' },
+  { to: '/schedule', label: 'Emplois du temps', icon: CalendarDays, page: 'schedule' },
+  { to: '/reports', label: 'Rapports & stats', icon: BarChart3, page: 'reports' },
   { to: '/announcements', label: 'Annonces', icon: Megaphone, page: 'announcements' },
   { to: '/settings', label: 'Paramètres', icon: SettingsIcon, page: 'settings' },
 ]

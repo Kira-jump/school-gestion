@@ -14,6 +14,10 @@ import Grades from './pages/Grades'
 import GradeSheet from './pages/GradeSheet'
 import { ACCESS } from './lib/access'
 import Attendance from './pages/Attendance'
+import Bulletins from './pages/Bulletins'
+import Accounting from './pages/Accounting'
+import Schedule from './pages/Schedule'
+import Reports from './pages/Reports'
 import Announcements from './pages/Announcements'
 import Settings from './pages/Settings'
 import ChangePassword from './pages/ChangePassword'
@@ -112,6 +116,22 @@ export default function App() {
 
         <Route element={<ProtectedRoute allow={ACCESS.attendance} />}>
           <Route path="/attendance" element={<Attendance />} />
+        </Route>
+
+        <Route element={<ProtectedRoute allow={ACCESS.bulletins} />}>
+          <Route path="/bulletins" element={<Bulletins />} />
+        </Route>
+
+        <Route element={<ProtectedRoute allow={ACCESS.accounting} />}>
+          <Route path="/accounting" element={<Accounting />} />
+        </Route>
+
+        <Route element={<ProtectedRoute allow={ACCESS.schedule} />}>
+          <Route path="/schedule" element={<Schedule />} />
+        </Route>
+
+        <Route element={<ProtectedRoute allow={ACCESS.reports} />}>
+          <Route path="/reports" element={<Reports />} />
         </Route>
 
         <Route path="/announcements" element={<Announcements />} />

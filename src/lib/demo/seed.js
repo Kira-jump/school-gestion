@@ -97,6 +97,29 @@ export function ensureSeed() {
     audience: [], pinned: true, author_name: 'Amina Diallo', created_at: now,
   })
 
+  put('fee_types', 'f-1', { name: 'Frais de scolarité', amount: 25000, level: null, active: true, created_at: now })
+  put('fee_types', 'f-2', { name: 'Frais d\'inscription', amount: 5000, level: null, active: true, created_at: now })
+  put('fee_types', 'f-3', { name: 'Cantine', amount: 12000, level: 'primaire', active: true, created_at: now })
+  put('payments', 'p-1', {
+    student_id: 'demo-eleve', class_id: '6e-a', fee_type_id: 'f-1', amount: 25000,
+    date: day(-5), method: 'Mobile Money', receipt_no: 'REC-0001', recorded_by: 'demo-fondateur', created_at: now,
+  })
+  put('payments', 'p-2', {
+    student_id: 's-002', class_id: '6e-a', fee_type_id: 'f-1', amount: 10000,
+    date: day(-2), method: 'Espèces', receipt_no: 'REC-0002', recorded_by: 'demo-fondateur', created_at: now,
+  })
+
+  const slots = [
+    ['lundi', '08:00', '09:00', 'maths', 'demo-prof', 'Salle 1'],
+    ['lundi', '09:15', '10:15', 'francais', 'demo-prof', 'Salle 1'],
+    ['mardi', '10:30', '11:30', 'maths', 'demo-prof', 'Salle 1'],
+    ['mercredi', '08:00', '09:00', 'maths', null, 'Salle 2'],
+    ['jeudi', '09:15', '10:15', 'francais', null, 'Salle 2'],
+  ]
+  slots.forEach(([dayName, start, end, subject_id, teacher_id, room], i) => put('schedule_entries', `se-${i + 1}`, {
+    class_id: '6e-a', subject_id, teacher_id, day: dayName, start, end, room, created_at: now,
+  }))
+
   writeJson(DB_KEY, db)
   writeJson(AUTH_KEY, auth)
 }
