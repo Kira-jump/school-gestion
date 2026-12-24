@@ -6,6 +6,7 @@ import { weightedAverage, computeAverages } from '../src/lib/averages.js'
 import { canAccess } from '../src/lib/access.js'
 import { termsForLevel } from '../src/lib/terms.js'
 import { createUserAccount, matriculeToEmail } from '../src/lib/accounts.js'
+import { classSubjectColumns, subjectOptionLabel } from '../src/lib/classSubjects.js'
 import { buildClassReport, formatAverage, mention } from '../src/lib/reportCards.js'
 import { accountingSummary, computeStudentBalance, feesForLevel, nextReceiptNo } from '../src/lib/accounting.js'
 import { detectConflicts, overlaps, toMinutes } from '../src/lib/schedule.js'
@@ -131,5 +132,14 @@ assert.equal(matriculeToEmail(createdStudent.matricule).endsWith('@ecole-manager
 assert.equal((await getStudents('6e-a')).some(s => s.id === createdStudent.uid), true)
 assert.equal(admin.currentUser.uid, 'demo-fondateur', 'la session admin doit rester active')
 await au.signOut(admin)
+
+// Saisie des notes : seules les matières de la classe, avec code et coefficient
+const cols = classSubjectColumns(
+  [{ class_id: '6e-a', subject_id: 'maths', coefficient: 4 }, { class_id: '6e-a', subject_id: 'francais', coefficient: 3 }],
+  [{ id: 'maths', name: 'Mathématiques', code: 'MATH' }, { id: 'francais', name: 'Français', code: 'FR' }, { id: 'sciences', name: 'Sciences', code: 'SCI' }]
+)
+assert.deepEqual(cols.map(c => c.id), ['francais', 'maths'])
+assert.equal(subjectOptionLabel(cols[1]), 'Mathématiques (MATH) · coef 4')
+assert.equal(classSubjectColumns([], [], ['maths']).length, 0)
 
 console.log('OK — tous les tests du socle, de db.js et des modules V2 passent')

@@ -8,6 +8,7 @@ import { isStudent, isTeacher, isPedagogy } from '../lib/roles'
 import { getGrades, addGrade, addGradesBulk, deleteGrade, getSubjects, getStudents, getStudentByProfileId, getTeacherByProfileId, getAssignments, getClassSubjects } from '../lib/db'
 import { useMyClasses } from '../lib/useMyClasses'
 import { computeAverages, buildCoefMap } from '../lib/averages'
+import { classSubjectColumns, subjectOptionLabel } from '../lib/classSubjects'
 import { TERMS, termsForLevel } from '../lib/terms'
 import PageHeader from '../components/ui/PageHeader'
 import Modal from '../components/ui/Modal'
@@ -43,13 +44,13 @@ export default function Grades() {
   const [bulkSaving, setBulkSaving] = useState(false)
   const [bulkValues, setBulkValues] = useState({})
   const [bulk, setBulk] = useState({
-    class_id: '', subject_id: '', coefficient: 1,
+    class_id: '', subject_id: '',
     evaluation: 'devoir', term: 'trimestre_1',
     date: new Date().toISOString().slice(0, 10),
   })
   const [open, setOpen] = useState(false)
   const [form, setForm] = useState({
-    student_id: '', subject_id: '', value: '', coefficient: 1,
+    class_id: '', student_id: '', subject_id: '', value: '',
     evaluation: 'devoir', term: 'trimestre_1',
     date: new Date().toISOString().slice(0, 10), comment: '',
   })
@@ -90,18 +91,46 @@ export default function Grades() {
     return subjects.data ?? []
   }, [role, subjects.data, myAssignments.data])
 
+  // Matières de la classe choisie (code + coef issus de « Matières »)
+  const formCoefs = useQuery({
+    queryKey: ['class-coefs', form.class_id],
+    enabled: open && !!form.class_id,
+    queryFn: () => getClassSubjects(form.class_id),
+  })
+  const bulkCoefs = useQuery({
+    queryKey: ['class-coefs', bulk.class_id],
+    enabled: bulkOpen && !!bulk.class_id,
+    queryFn: () => getClassSubjects(bulk.class_id),
+  })
+
+  const subjectsForClass = (classId, links) => {
+    if (!classId) return []
+    const allowed = isTeacher(role)
+      ? (myAssignments.data ?? []).filter(a => a.class_id === classId).map(a => a.subject_id)
+      : null
+    if (links?.length) return classSubjectColumns(links, subjects.data ?? [], allowed)
+    // Classe sans config explicite : repli sur les matières affectées / le catalogue
+    const base = isTeacher(role)
+      ? (subjects.data ?? []).filter(s => allowed?.includes(s.id))
+      : subjects.data ?? []
+    return base.map(s => ({ ...s, coefficient: s.default_coefficient ?? 1 }))
+  }
+
+  const formSubjects = subjectsForClass(form.class_id, formCoefs.data)
+  const bulkSubjects = subjectsForClass(bulk.class_id, bulkCoefs.data)
+
   const studentsForForm = useQuery({
-    queryKey: ['students-for-grade', form.subject_id, myTeacher.data?.id],
-    enabled: open && !!form.subject_id,
+    queryKey: ['students-for-grade', form.class_id, form.subject_id, myTeacher.data?.id],
+    enabled: open && !!form.class_id,
     queryFn: async () => {
-      if (isTeacher(role) && myAssignments.data) {
-        const classIds = myAssignments.data
-          .filter(a => a.subject_id === form.subject_id)
-          .map(a => a.class_id)
-        if (!classIds.length) return []
-        return getStudents('', classIds)
+      if (isTeacher(role) && form.subject_id) {
+        const allowed = new Set((myAssignments.data ?? [])
+          .filter(a => a.class_id === form.class_id && a.subject_id === form.subject_id)
+          .map(a => a.class_id))
+        if (!allowed.size) return []
+        return getStudents(form.class_id, [...allowed])
       }
-      return getStudents(form.subject_id ? classFilter : '')
+      return getStudents(form.class_id)
     },
   })
 
@@ -138,16 +167,10 @@ export default function Grades() {
   const getClassName = (id) => classes.data?.find(c => c.id === id)?.name ?? '—'
 
   // ── Saisie rapide par classe ──
-  const bulkSubjects = useMemo(() => {
-    if (isTeacher(role)) {
-      const ids = new Set((myAssignments.data ?? []).filter(a => a.class_id === bulk.class_id).map(a => a.subject_id))
-      return (subjects.data ?? []).filter(s => ids.has(s.id))
-    }
-    return subjects.data ?? []
-  }, [role, subjects.data, myAssignments.data, bulk.class_id])
-
   // S'il n'y a qu'une seule matière possible, elle est choisie automatiquement
   const bulkSubjectId = bulk.subject_id || (bulkSubjects.length === 1 ? bulkSubjects[0].id : '')
+  const bulkSelected = bulkSubjects.find(s => s.id === bulkSubjectId)
+  const formSelected = formSubjects.find(s => s.id === form.subject_id)
 
   const bulkStudents = useQuery({
     queryKey: ['students-bulk', bulk.class_id],
@@ -163,8 +186,13 @@ export default function Grades() {
 
   const openBulk = () => {
     setBulkValues({})
-    setBulk(b => ({ ...b, class_id: b.class_id || classes.data?.[0]?.id || '', subject_id: '' }))
+    setBulk(b => ({ ...b, class_id: b.class_id || classFilter || classes.data?.[0]?.id || '', subject_id: '' }))
     setBulkOpen(true)
+  }
+
+  const openSingle = () => {
+    setOpen(true)
+    if (!form.class_id) setForm(f => ({ ...f, class_id: classFilter || classes.data?.[0]?.id || '', subject_id: '', student_id: '' }))
   }
 
   const changeBulkClass = (class_id) => {
@@ -205,7 +233,7 @@ export default function Grades() {
         teacher_id: myTeacher.data?.id ?? null,
         class_id: bulk.class_id,
         value,
-        coefficient: Number(bulk.coefficient) || 1,
+        coefficient: Number(bulkSelected?.coefficient) || 1,
         evaluation: bulk.evaluation,
         term: bulk.term,
         date: bulk.date,
@@ -230,9 +258,9 @@ export default function Grades() {
         subject_id: form.subject_id,
         subject_name: getSubjectName(form.subject_id),
         teacher_id: myTeacher.data?.id ?? null,
-        class_id: student?.class_id ?? null,
+        class_id: form.class_id || student?.class_id || null,
         value: Number(form.value),
-        coefficient: Number(form.coefficient) || 1,
+        coefficient: Number(formSelected?.coefficient) || 1,
         evaluation: form.evaluation,
         term: form.term,
         date: form.date,
@@ -273,7 +301,7 @@ export default function Grades() {
             <button onClick={openBulk} className="btn-secondary">
               <ClipboardList size={16} /> Saisie par classe
             </button>
-            <button onClick={() => setOpen(true)} className="btn-secondary">
+            <button onClick={openSingle} className="btn-secondary">
               <Plus size={16} /> Une note
             </button>
           </>
@@ -397,13 +425,27 @@ export default function Grades() {
         }
       >
         <form id="grade-form" onSubmit={submit} className="space-y-4">
+          <div className="p-3 rounded-lg bg-brand-50 border border-brand-100">
+            <label className="label text-brand-900">1. Classe *</label>
+            <select className="input" required value={form.class_id}
+              onChange={e => setForm(f => ({ ...f, class_id: e.target.value, subject_id: '', student_id: '' }))}>
+              <option value="">— Choisir une classe —</option>
+              {classes.data?.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+            </select>
+          </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div><label className="label">Matière *</label>
+            <div><label className="label">2. Matière de la classe *</label>
               <select className="input" required value={form.subject_id}
                 onChange={e => setForm({ ...form, subject_id: e.target.value, student_id: '' })}>
                 <option value="">— Choisir —</option>
-                {availableSubjects.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
-              </select></div>
+                {formSubjects.map(s => <option key={s.id} value={s.id}>{subjectOptionLabel(s)}</option>)}
+              </select>
+              {formSelected && (
+                <p className="text-xs text-slate-500 mt-1">
+                  {formSelected.code ? `Code ${formSelected.code} · ` : ''}Coef. {formSelected.coefficient} (défini dans « Matières »)
+                </p>
+              )}
+            </div>
             <div><label className="label">Date *</label>
               <input type="date" className="input" required value={form.date} onChange={e => setForm({ ...form, date: e.target.value })} /></div>
           </div>
@@ -411,16 +453,16 @@ export default function Grades() {
             <select className="input" required value={form.student_id} onChange={e => setForm({ ...form, student_id: e.target.value })}>
               <option value="">— Choisir —</option>
               {studentsForForm.data?.map(s => (
-                <option key={s.id} value={s.id}>{s.first_name} {s.last_name} · {s.matricule} ({getClassName(s.class_id)})</option>
+                <option key={s.id} value={s.id}>{s.first_name} {s.last_name} · {s.matricule}</option>
               ))}
             </select>
-            {isTeacher(role) && !form.subject_id && <p className="text-xs text-slate-400 mt-1">Choisis d'abord une matière.</p>}
+            {!form.class_id && <p className="text-xs text-slate-400 mt-1">Choisis d'abord une classe.</p>}
           </div>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             <div><label className="label">Note /20 *</label>
               <input type="number" step="0.25" min="0" max="20" className="input" required value={form.value} onChange={e => setForm({ ...form, value: e.target.value })} /></div>
-            <div><label className="label">Coef.</label>
-              <input type="number" step="0.5" min="0.5" className="input" value={form.coefficient} onChange={e => setForm({ ...form, coefficient: e.target.value })} /></div>
+            <div><label className="label">Coef. (classe)</label>
+              <div className="input bg-slate-50 text-slate-600">{formSelected?.coefficient ?? '—'}</div></div>
             <div><label className="label">Type</label>
               <select className="input" value={form.evaluation} onChange={e => setForm({ ...form, evaluation: e.target.value })}>
                 {EVAL_TYPES.map(t => <option key={t.value} value={t.value}>{t.label}</option>)}
@@ -456,11 +498,18 @@ export default function Grades() {
                 <option value="">— Choisir —</option>
                 {classes.data?.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
               </select></div>
-            <div><label className="label">Matière *</label>
+            <div>
+              <label className="label">Matière de la classe *</label>
               <select className="input" value={bulkSubjectId} onChange={e => setBulk({ ...bulk, subject_id: e.target.value })}>
                 <option value="">— Choisir —</option>
-                {bulkSubjects.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
-              </select></div>
+                {bulkSubjects.map(s => <option key={s.id} value={s.id}>{subjectOptionLabel(s)}</option>)}
+              </select>
+              {bulkSelected && (
+                <p className="text-xs text-slate-500 mt-1">
+                  {bulkSelected.code ? `Code ${bulkSelected.code} · ` : ''}Coef. {bulkSelected.coefficient} (défini dans « Matières »)
+                </p>
+              )}
+            </div>
           </div>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             <div><label className="label">Type</label>
@@ -473,8 +522,8 @@ export default function Grades() {
               </select></div>
             <div><label className="label">Date</label>
               <input type="date" className="input" value={bulk.date} onChange={e => setBulk({ ...bulk, date: e.target.value })} /></div>
-            <div><label className="label">Coef.</label>
-              <input type="number" step="0.5" min="0.5" className="input" value={bulk.coefficient} onChange={e => setBulk({ ...bulk, coefficient: e.target.value })} /></div>
+            <div><label className="label">Coef. (classe)</label>
+              <div className="input bg-slate-50 text-slate-600">{bulkSelected?.coefficient ?? '—'}</div></div>
           </div>
 
           {!bulk.class_id ? (

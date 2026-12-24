@@ -47,10 +47,10 @@ export function ensureSeed() {
   classes.forEach(([id, c]) => put('classes', id, { ...c, created_at: now }))
 
   const subjects = [
-    ['maths', 'Mathématiques'], ['francais', 'Français'],
-    ['sciences', 'Sciences'], ['histoire', 'Histoire-Géographie'],
+    ['maths', 'Mathématiques', 'MATH'], ['francais', 'Français', 'FR'],
+    ['sciences', 'Sciences', 'SCI'], ['histoire', 'Histoire-Géographie', 'HG'],
   ]
-  subjects.forEach(([id, name]) => put('subjects', id, { name, created_at: now }))
+  subjects.forEach(([id, name, code]) => put('subjects', id, { name, code, created_at: now }))
 
   ;[['ce2-a', 3], ['6e-a', 4], ['2nde-a', 4]].forEach(([cid, coef]) => {
     subjects.forEach(([sid]) => put('class_subjects', `${cid}_${sid}`, {

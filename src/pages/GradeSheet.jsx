@@ -8,6 +8,7 @@ import { useMyClasses } from '../lib/useMyClasses'
 import { termsForLevel } from '../lib/terms'
 import { getStudents, getSubjects, getTeacherByProfileId, getClassAssignments, getSheetGrades, saveGradeSheet, getClassSubjects } from '../lib/db'
 import { buildCoefMap } from '../lib/averages'
+import { classSubjectColumns } from '../lib/classSubjects'
 import PageHeader from '../components/ui/PageHeader'
 import Spinner from '../components/ui/Spinner'
 import EmptyState from '../components/ui/EmptyState'
@@ -87,19 +88,23 @@ export default function GradeSheet() {
     },
   })
 
-  // Colonnes = matières affectées à la classe (un prof ne voit que les siennes)
+  // Colonnes = matières rattachées à cette classe (code + coef connus), filtrées pour un prof sur ses affectations
   const columns = useMemo(() => {
+    const allowed = teacher
+      ? (assignments.data ?? []).filter(a => a.teacher_id === myTeacher.data?.id).map(a => a.subject_id)
+      : null
+    const linked = classSubjectColumns(classSubjects.data ?? [], subjects.data ?? [], allowed)
+    if (linked.length) return linked
+    // Repli si la classe n'a pas encore de configuration explicite
     const seen = new Set()
-    const list = []
-    for (const a of assignments.data ?? []) {
-      if (teacher && a.teacher_id !== myTeacher.data?.id) continue
-      if (seen.has(a.subject_id)) continue
-      seen.add(a.subject_id)
-      const s = subjects.data?.find(x => x.id === a.subject_id)
-      if (s) list.push(s)
-    }
-    return list.sort((a, b) => a.name.localeCompare(b.name))
-  }, [assignments.data, subjects.data, teacher, myTeacher.data?.id])
+    return (subjects.data ?? []).filter(s => {
+      if (allowed && !allowed.includes(s.id)) return false
+      if (seen.has(s.id)) return false
+      seen.add(s.id)
+      return true
+    }).map(s => ({ ...s, coefficient: Number(s.default_coefficient) || 1 }))
+      .sort((a, b) => a.name.localeCompare(b.name))
+  }, [classSubjects.data, assignments.data, subjects.data, teacher, myTeacher.data?.id])
 
   // Prof : une requête par matière affectée (les règles Firestore vérifient chaque couple classe+matière).
   // Personnel : toute la classe. Le prof attend d'avoir ses matières avant de lancer la lecture.
@@ -182,7 +187,7 @@ export default function GradeSheet() {
           subject_name: subject?.name ?? '',
           teacher_id: assignments.data?.find(a => a.subject_id === subId)?.teacher_id ?? null,
           value: p.value,
-          coefficient: 1,
+          coefficient: coefOf(subject),
           evaluation: 'mensuelle',
           month,
           term,
@@ -240,7 +245,7 @@ export default function GradeSheet() {
       ) : loading ? (
         <div className="card p-12 flex justify-center"><Spinner /></div>
       ) : !columns.length ? (
-        <div className="card"><EmptyState icon={Table2} title="Aucune matière" description="Aucune matière n'est affectée à cette classe (page Enseignants → Affectations)." /></div>
+        <div className="card"><EmptyState icon={Table2} title="Aucune matière" description="Ajoute les matières de cette classe dans la page « Matières » (ou vérifie tes affectations)." /></div>
       ) : !students.data?.length ? (
         <div className="card"><EmptyState icon={Table2} title="Aucun élève" description="Cette classe n'a pas encore d'élèves." /></div>
       ) : (
@@ -253,7 +258,9 @@ export default function GradeSheet() {
                   {columns.map(c => (
                     <th key={c.id} className="sticky top-0 z-20 bg-slate-50 px-2 py-2 min-w-[5.5rem] border-b border-r border-slate-200 text-center">
                       <div className="text-xs font-semibold text-slate-700 truncate max-w-[6rem] mx-auto">{c.name}</div>
-                      <div className="text-[10px] font-normal text-slate-400">coef {coefOf(c)}</div>
+                      <div className="text-[10px] font-normal text-slate-400">
+                        {c.code ? `${c.code} · ` : ''}coef {coefOf(c)}
+                      </div>
                     </th>
                   ))}
                   <th className="sticky top-0 z-20 bg-slate-100 px-2 py-2 min-w-[4.5rem] border-b border-slate-200 text-center text-xs font-semibold text-slate-700">Moy.</th>
