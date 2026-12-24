@@ -2,7 +2,7 @@
 import { AUTH_KEY, readJson, uid, writeJson } from './store'
 import { ensureSeed } from './seed'
 
-const listeners = new Set()
+const instances = new WeakMap()
 
 const load = () => { ensureSeed(); return readJson(AUTH_KEY, { users: [], currentUid: null }) }
 const save = (state) => writeJson(AUTH_KEY, state)
@@ -14,31 +14,36 @@ const toUser = (record) => record ? ({
   emailVerified: true,
 }) : null
 
-const currentUser = () => {
-  const state = load()
-  return toUser(state.users.find(u => u.uid === state.currentUid))
+export const getAuth = (app = {}) => {
+  if (instances.has(app)) return instances.get(app)
+  const secondary = Boolean(app?.__name)
+  const instance = {
+    app: { options: app?.options ?? {}, __name: app?.__name },
+    // Lecture différée : getAuth() est appelé au chargement du module, avant tout localStorage en test Node.
+    _uid: secondary ? null : (() => { try { return load().currentUid } catch { return null } })(),
+    _listeners: new Set(),
+    get currentUser() {
+      const state = load()
+      return toUser(state.users.find(u => u.uid === instance._uid))
+    },
+    onAuthStateChanged: (cb) => {
+      instance._listeners.add(cb)
+      queueMicrotask(() => cb(instance.currentUser))
+      return () => instance._listeners.delete(cb)
+    },
+    signOut: async () => {
+      instance._uid = null
+      if (!secondary) {
+        const state = load()
+        state.currentUid = null
+        save(state)
+      }
+      instance._listeners.forEach(fn => fn(null))
+    },
+  }
+  instances.set(app, instance)
+  return instance
 }
-
-const notify = () => {
-  const user = currentUser()
-  listeners.forEach(fn => fn(user))
-}
-
-export const getAuth = () => ({
-  app: { options: {} },
-  get currentUser() { return currentUser() },
-  onAuthStateChanged: (cb) => {
-    listeners.add(cb)
-    queueMicrotask(() => cb(currentUser()))
-    return () => listeners.delete(cb)
-  },
-  signOut: async () => {
-    const state = load()
-    state.currentUid = null
-    save(state)
-    notify()
-  },
-})
 
 export const onAuthStateChanged = (auth, cb) => auth.onAuthStateChanged(cb)
 export const signOut = (auth) => auth.signOut()
@@ -55,13 +60,14 @@ export const signInWithEmailAndPassword = async (auth, email, password) => {
   if (!found || found.password !== password) {
     fail('auth/invalid-credential', 'Email ou mot de passe incorrect.')
   }
+  auth._uid = found.uid
   state.currentUid = found.uid
   save(state)
-  notify()
+  auth._listeners.forEach(fn => fn(toUser(found)))
   return { user: toUser(found) }
 }
 
-// Ne change pas la session courante : Users.jsx crée les comptes via une instance secondaire.
+// Ne change pas la session courante : Users.jsx / Students.jsx créent les comptes via une instance secondaire.
 export const createUserWithEmailAndPassword = async (auth, email, password) => {
   const state = load()
   const clean = email?.toLowerCase().trim()

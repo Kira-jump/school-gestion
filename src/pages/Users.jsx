@@ -1,34 +1,15 @@
 import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { UserPlus, Copy, Check, Power, Search, KeyRound } from 'lucide-react'
-import { createUserWithEmailAndPassword, getAuth } from 'firebase/auth'
-import { initializeApp } from 'firebase/app'
 import { useToast } from '../contexts/ToastContext'
 import { useAuth } from '../contexts/AuthContext'
-import { getProfiles, toggleProfileActive, createUserRecord, getClasses } from '../lib/db'
+import { getProfiles, toggleProfileActive, getClasses } from '../lib/db'
+import { createUserAccount, matriculeToEmail } from '../lib/accounts'
 import { ROLES, ROLE_LIST, roleLabel, roleColor } from '../lib/roles'
-import { auth } from '../lib/firebase'
 import PageHeader from '../components/ui/PageHeader'
 import Modal from '../components/ui/Modal'
 import EmptyState from '../components/ui/EmptyState'
 import Spinner from '../components/ui/Spinner'
-
-function generatePassword(length = 10) {
-  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789'
-  const limit = 256 - (256 % chars.length) // évite le biais statistique
-  let pwd = ''
-  while (pwd.length < length) {
-    for (const b of crypto.getRandomValues(new Uint8Array(length))) {
-      if (b < limit && pwd.length < length) pwd += chars[b % chars.length]
-    }
-  }
-  return pwd
-}
-
-// Génère un faux email interne pour les élèves
-function matriculeToEmail(matricule) {
-  return `${matricule.toLowerCase().replace(/[^a-z0-9]/g, '-')}@ecole-manager.local`
-}
 
 const blank = {
   email: '', first_name: '', last_name: '', role: 'professeur',
@@ -64,58 +45,11 @@ export default function Users() {
     e.preventDefault()
     setSubmitting(true)
     try {
-      const tempPassword = form.password || generatePassword()
-      const isStudent = form.role === 'eleve'
-      const isTeacher = form.role === 'professeur'
-      const needsMatricule = isStudent || isTeacher
-
-      const matricule = form.matricule ||
-        (isStudent ? 'EL' : 'PR') + '-' + Date.now().toString().slice(-6)
-
-      // Pour les élèves : faux email interne, pour le staff : vrai email
-      const authEmail = isStudent ? matriculeToEmail(matricule) : form.email
-
-      // Créer une instance secondaire pour ne pas déconnecter l'admin
-      const appName = 'secondary-' + Date.now()
-      const secondaryApp = initializeApp(auth.app.options, appName)
-      const secondaryAuth = getAuth(secondaryApp)
-      const cred = await createUserWithEmailAndPassword(secondaryAuth, authEmail, tempPassword)
-      const uid = cred.user.uid
-      await secondaryAuth.signOut()
-
-      // Créer le profil + sous-table Firestore
-      await createUserRecord(
-        uid,
-        {
-          email: isStudent ? null : form.email,
-          auth_email: authEmail, // email interne utilisé pour auth
-          first_name: form.first_name,
-          last_name: form.last_name,
-          phone: form.phone || null,
-        },
-        form.role,
-        isStudent ? {
-          matricule,
-          class_id: form.class_id || null,
-          birth_date: form.birth_date || null,
-          gender: form.gender || null,
-          parent_name: form.parent_name || null,
-          parent_phone: form.parent_phone || null,
-        } : isTeacher ? {
-          matricule,
-          specialization: form.specialization || null,
-        } : {}
-      )
-
-      setCreatedUser({
-        email: isStudent ? null : form.email,
-        first_name: form.first_name,
-        last_name: form.last_name,
-        role: form.role,
-        matricule: needsMatricule ? matricule : null,
-        temporary_password: tempPassword,
-      })
+      const created = await createUserAccount(form)
+      setCreatedUser(created)
       qc.invalidateQueries({ queryKey: ['profiles'] })
+      qc.invalidateQueries({ queryKey: ['students'] })
+      qc.invalidateQueries({ queryKey: ['dashboard-stats'] })
     } catch (err) {
       toast.error(err?.message ?? 'Création échouée')
     } finally {

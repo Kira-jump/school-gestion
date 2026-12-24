@@ -1,1 +1,1 @@
-export const initializeApp = (options = {}) => ({ options })
+export const initializeApp = (options = {}, name) => ({ options, __name: name })

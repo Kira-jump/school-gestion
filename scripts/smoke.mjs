@@ -5,6 +5,7 @@ import * as au from '../src/lib/demo/auth.js'
 import { weightedAverage, computeAverages } from '../src/lib/averages.js'
 import { canAccess } from '../src/lib/access.js'
 import { termsForLevel } from '../src/lib/terms.js'
+import { createUserAccount, matriculeToEmail } from '../src/lib/accounts.js'
 import { buildClassReport, formatAverage, mention } from '../src/lib/reportCards.js'
 import { accountingSummary, computeStudentBalance, feesForLevel, nextReceiptNo } from '../src/lib/accounting.js'
 import { detectConflicts, overlaps, toMinutes } from '../src/lib/schedule.js'
@@ -116,5 +117,19 @@ await setClassSubject('6e-a', newSubject.id, 3)
 assert.equal((await getClassSubjects('6e-a')).find(l => l.subject_id === newSubject.id)?.coefficient, 3)
 await removeClassSubject('6e-a', newSubject.id)
 assert.equal((await getClassSubjects('6e-a')).some(l => l.subject_id === newSubject.id), false)
+
+// Ajout direct d'un élève depuis la table Élèves : compte + fiche, sans déconnecter l'admin
+const admin = au.getAuth({ options: {} })
+await au.signInWithEmailAndPassword(admin, 'fondateur@ecole.local', 'demo1234')
+const createdStudent = await createUserAccount({
+  role: 'eleve', first_name: 'Fatou', last_name: 'Ndiaye', class_id: '6e-a',
+  parent_name: 'Aminata Ndiaye',
+})
+assert.match(createdStudent.matricule, /^EL-/)
+assert.equal(createdStudent.temporary_password.length, 10)
+assert.equal(matriculeToEmail(createdStudent.matricule).endsWith('@ecole-manager.local'), true)
+assert.equal((await getStudents('6e-a')).some(s => s.id === createdStudent.uid), true)
+assert.equal(admin.currentUser.uid, 'demo-fondateur', 'la session admin doit rester active')
+await au.signOut(admin)
 
 console.log('OK — tous les tests du socle, de db.js et des modules V2 passent')
